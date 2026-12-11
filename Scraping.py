@@ -2,71 +2,71 @@ import requests
 from bs4 import BeautifulSoup
 import pandas as pd
 import time
+ #vamos a crear un diccionario que contenga como clave el mes y como valor el numero de paginas para poder ir modificando el enlace con un bucle for
+meses = {
+    "2025-06": 1,
+    "2025-11": 1,
+    "2025-12": 1,
+    "2026-01": 46,
+    "2026-02": 38,
+    "2026-03": 43,
+    "2026-04": 46,
+    "2026-05": 51,
+    "2026-06": 85,
+    "2026-07": 64,
+    "2026-08": 36,
+    "2026-09": 9
+}
 
-url = "https://isoto-mondragon.github.io/puzztime-resenas/meses/2026-01/pagina-1.html"
-
-
-response = requests.get(url, timeout=10)
-
-response.raise_for_status()
-
-soup = BeautifulSoup(response.text, "html.parser")
-
-print(soup.title.get_text())
-
-resenas = soup.find_all("article", class_="resena")
-
-print("Número de reseñas:", len(resenas))
-
-# Crear una lista para guardar todas las reseñas
 datos = []
 
-# Recorrer todas las reseñas de la página
-for resena in resenas:
+for mes, num_paginas in meses.items():
+    for pagina in range(1, num_paginas + 1):
 
-    # Extraer puntuación
-    puntuacion = resena.select_one(".estrellas").get_text(strip=True)
+        url = f"https://isoto-mondragon.github.io/puzztime-resenas/meses/{mes}/pagina-{pagina}.html"
 
-    # Extraer fechas
-    fechas = resena.find_all("time")
-    fecha_envio = fechas[0].get("datetime")
+        response = requests.get(url, timeout=10)
+        response.raise_for_status()
 
-    if len(fechas) > 1:
-        fecha_actualizacion = fechas[1].get("datetime")
-    else:
-        fecha_actualizacion = ""
+        soup = BeautifulSoup(response.text, "html.parser")
 
-    # Extraer metadatos
-    metadatos = resena.select("dl.metadatos dt, dl.metadatos dd")
-    datos_metadatos = {}
+        resenas = soup.find_all("article", class_="resena")
 
-    for i in range(0, len(metadatos), 2):
-        campo = metadatos[i].get_text(strip=True)
-        valor = metadatos[i+1].get_text(strip=True)
-        datos_metadatos[campo] = valor
+        print(f"Mes {mes} - Página {pagina}: {len(resenas)} reseñas")
 
-    # Extraer texto
-    parrafo = resena.select_one("p")
+        for resena in resenas:
 
-    if parrafo:
-        texto = parrafo.get_text(" ", strip=True)
-    else:
-        texto = ""
+            puntuacion = resena.select_one(".estrellas").get_text(strip=True)
 
-    # Guardar los datos de la reseña
-    registro = {
-        "puntuacion": puntuacion,
-        "fecha_envio": fecha_envio,
-        "fecha_actualizacion": fecha_actualizacion,
-        "metadatos": datos_metadatos,
-        "texto": texto
-    }
+            fechas = resena.find_all("time")
+            fecha_envio = fechas[0].get("datetime")
+            fecha_actualizacion = fechas[1].get("datetime") if len(fechas) > 1 else ""
 
-    datos.append(registro)
+            parrafo = resena.select_one("p")
+            texto = parrafo.get_text(strip=True) if parrafo else ""
 
-print("Reseñas extraídas:", len(datos))
+            registro = {
+                "mes": mes,
+                "puntuacion": puntuacion,
+                "fecha_envio": fecha_envio,
+                "fecha_actualizacion": fecha_actualizacion,
+                "texto": texto
+            }
 
+            claves = resena.select("dl.metadatos dt")
+            valores = resena.select("dl.metadatos dd")
+
+            for i in range(len(claves)):
+                registro[claves[i].get_text(strip=True)] = valores[i].get_text(strip=True)
+
+            datos.append(registro)
+
+        time.sleep(0.5)
 
 df = pd.DataFrame(datos)
 
+print("\nTOTAL DE RESEÑAS:", len(df))
+
 print(df.head())
+
+df.to_csv("reseñas_scrapping.csv", index=False)
